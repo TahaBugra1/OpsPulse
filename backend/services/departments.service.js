@@ -1,8 +1,8 @@
 const pool = require('./db');
 const { isUuid } = require('./validation');
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -17,7 +17,7 @@ async function listDepartments(user) {
   try {
     result = await pool.query('SELECT id, name, is_active FROM departments ORDER BY name ASC');
   } catch (dbErr) {
-    fail(500, 'Departmanlar getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Departmanlar getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -29,7 +29,7 @@ async function listActiveDepartments() {
   try {
     result = await pool.query('SELECT id, name FROM departments WHERE is_active = true ORDER BY name ASC');
   } catch (dbErr) {
-    fail(500, 'Departmanlar getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Departmanlar getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -47,7 +47,7 @@ async function createDepartment(body, user) {
   try {
     existing = await pool.query('SELECT id FROM departments WHERE name = $1', [name]);
   } catch (dbErr) {
-    fail(500, 'Departman oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Departman oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   if (existing.rows.length > 0) {
     fail(409, 'Bu isim zaten kullanılıyor');
@@ -60,7 +60,7 @@ async function createDepartment(body, user) {
       [name]
     );
   } catch (dbErr) {
-    fail(500, 'Departman oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Departman oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   return result.rows[0];
 }
@@ -81,7 +81,7 @@ async function updateDepartment(id, body, user) {
   try {
     existing = await pool.query('SELECT id FROM departments WHERE name = $1 AND id != $2', [name, id]);
   } catch (dbErr) {
-    fail(500, 'Departman güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Departman güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   if (existing.rows.length > 0) {
     fail(409, 'Bu isim zaten kullanılıyor');
@@ -94,7 +94,7 @@ async function updateDepartment(id, body, user) {
       [name, id]
     );
   } catch (dbErr) {
-    fail(500, 'Departman güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Departman güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Departman bulunamadı');
@@ -133,9 +133,10 @@ async function deactivateDepartment(id, user) {
     await client.query('COMMIT');
     return deptResult.rows[0];
   } catch (err) {
-    await client.query('ROLLBACK');
+    // On a broken connection this fails too, and must not replace the first error.
+    await client.query('ROLLBACK').catch(() => {});
     if (err.status) throw err;
-    fail(500, 'Departman pasife alınamadı, lütfen tekrar deneyin');
+    fail(500, 'Departman pasife alınamadı, lütfen tekrar deneyin', err);
   } finally {
     client.release();
   }
@@ -159,7 +160,7 @@ async function activateDepartment(id, user) {
       [id]
     );
   } catch (dbErr) {
-    fail(500, 'Departman aktifleştirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Departman aktifleştirilemedi, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Departman bulunamadı');

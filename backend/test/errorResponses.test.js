@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const util = require('node:util');
+const jwt = require('jsonwebtoken');
 
 // What an unexpected error typically says: useful in the server log, but a
 // description of the internals that no client should receive.
@@ -29,6 +30,7 @@ for (const [, service] of loadAll('services', '.service.js')) {
 
 const errorHandler = require('../middleware/errorHandler');
 const attachSockets = require('../sockets');
+const pool = require('../services/db');
 
 function makeRes() {
   return {
@@ -104,6 +106,42 @@ test('join:request - an unexpected error is answered without its text, which goe
 
   assert.deepEqual(sent, [['error', { message: 'Bir hata oluştu' }]]);
   assert.ok(log().includes(INTERNAL));
+});
+
+test('socket handshake - a database error is answered without its text, which goes to the log', async (t) => {
+  const log = captureLog(t);
+  t.mock.method(pool, 'query', async () => {
+    throw new Error(INTERNAL);
+  });
+  let handshake;
+  attachSockets({ use: (middleware) => (handshake = middleware), on() {} });
+  process.env.JWT_SECRET ??= 'test-secret';
+  const token = jwt.sign({ sub: 'user-1' }, process.env.JWT_SECRET);
+
+  const err = await new Promise((resolve) => handshake({ handshake: { auth: { token } } }, resolve));
+
+  assert.equal(err.message, 'Bir hata oluştu');
+  assert.ok(log().includes(INTERNAL));
+});
+
+test('errorHandler - a 500 raised by a service sends its message and logs the error behind it', (t) => {
+  const log = captureLog(t);
+  const res = makeRes();
+  const err = new Error('Talepler getirilemedi', { cause: new Error(INTERNAL) });
+
+  errorHandler(Object.assign(err, { status: 500 }), {}, res, () => {});
+
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.body.message, 'Talepler getirilemedi');
+  assert.ok(log().includes(INTERNAL));
+});
+
+test('errorHandler - an error the client caused is not logged', (t) => {
+  const log = captureLog(t);
+
+  errorHandler(Object.assign(new Error('Talep bulunamadı'), { status: 404 }), {}, makeRes(), () => {});
+
+  assert.equal(log(), '');
 });
 
 // pg attaches the row's own values to an error in `detail`.

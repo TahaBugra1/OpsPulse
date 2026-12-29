@@ -1,8 +1,8 @@
 const pool = require('./db');
 const { isUuid } = require('./validation');
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -15,7 +15,7 @@ async function getUnreadCount(user) {
       [user.id]
     );
   } catch (dbErr) {
-    fail(500, 'Bildirim sayısı getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Bildirim sayısı getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows[0];
 }
@@ -28,7 +28,7 @@ async function listNotifications(user) {
       [user.id]
     );
   } catch (dbErr) {
-    fail(500, 'Bildirimler getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Bildirimler getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -45,7 +45,7 @@ async function markAsRead(notificationId, user) {
       [notificationId, user.id]
     );
   } catch (dbErr) {
-    fail(500, 'Bildirim güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Bildirim güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
 
   if (result.rowCount === 0) {
@@ -62,7 +62,7 @@ async function markAllAsRead(user) {
       [user.id]
     );
   } catch (dbErr) {
-    fail(500, 'Bildirimler güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Bildirimler güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
 }
 

@@ -1,8 +1,8 @@
 const pool = require('./db');
 const { isUuid } = require('./validation');
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -20,7 +20,7 @@ async function listRequestTypes() {
       'SELECT id, name, department_id FROM request_types WHERE is_active = true ORDER BY name ASC'
     );
   } catch (dbErr) {
-    fail(500, 'Talep türleri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep türleri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -35,7 +35,7 @@ async function listAllRequestTypes(user) {
       'SELECT id, name, department_id, is_active FROM request_types ORDER BY name ASC'
     );
   } catch (dbErr) {
-    fail(500, 'Talep türleri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep türleri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -60,7 +60,7 @@ async function createRequestType(body, user) {
     existingName = await pool.query('SELECT id FROM request_types WHERE name = $1', [name]);
     dept = await pool.query('SELECT id FROM departments WHERE id = $1', [body.department_id]);
   } catch (dbErr) {
-    fail(500, 'Talep türü oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Talep türü oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   if (existingName.rows.length > 0) {
     fail(409, 'Bu isim zaten kullanılıyor');
@@ -76,7 +76,7 @@ async function createRequestType(body, user) {
       [name, body.department_id]
     );
   } catch (dbErr) {
-    fail(500, 'Talep türü oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Talep türü oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   return result.rows[0];
 }
@@ -104,7 +104,7 @@ async function updateRequestType(id, body, user) {
     existingName = await pool.query('SELECT id FROM request_types WHERE name = $1 AND id != $2', [name, id]);
     dept = await pool.query('SELECT id FROM departments WHERE id = $1', [body.department_id]);
   } catch (dbErr) {
-    fail(500, 'Talep türü güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep türü güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   if (existingName.rows.length > 0) {
     fail(409, 'Bu isim zaten kullanılıyor');
@@ -120,7 +120,7 @@ async function updateRequestType(id, body, user) {
       [name, body.department_id, id]
     );
   } catch (dbErr) {
-    fail(500, 'Talep türü güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep türü güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Talep türü bulunamadı');
@@ -142,7 +142,7 @@ async function deactivateRequestType(id, user) {
       [id]
     );
   } catch (dbErr) {
-    fail(500, 'Talep türü pasife alınamadı, lütfen tekrar deneyin');
+    fail(500, 'Talep türü pasife alınamadı, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Talep türü bulunamadı');
@@ -164,7 +164,7 @@ async function activateRequestType(id, user) {
       [id]
     );
   } catch (dbErr) {
-    fail(500, 'Talep türü aktifleştirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep türü aktifleştirilemedi, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Talep türü bulunamadı');

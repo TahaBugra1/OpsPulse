@@ -1,7 +1,7 @@
 const pool = require('./db');
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -33,7 +33,7 @@ async function getSummary(user) {
       params
     );
   } catch (dbErr) {
-    fail(500, 'Özet getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Özet getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows[0];
@@ -65,7 +65,7 @@ async function getSla(user) {
       params
     );
   } catch (dbErr) {
-    fail(500, 'SLA verileri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'SLA verileri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   const row = result.rows[0];
@@ -97,7 +97,7 @@ async function getEmployeeSummary(user) {
       [user.id]
     );
   } catch (dbErr) {
-    fail(500, 'Özet getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Özet getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows[0];
@@ -124,7 +124,7 @@ async function getEmployeeSla(user) {
       [user.id]
     );
   } catch (dbErr) {
-    fail(500, 'SLA verileri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'SLA verileri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   const row = result.rows[0];
@@ -164,7 +164,7 @@ async function getWorkload(user) {
       params
     );
   } catch (dbErr) {
-    fail(500, 'İş yükü verileri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'İş yükü verileri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows;
@@ -248,7 +248,7 @@ async function getDistribution(query, user) {
       volumeParams
     );
   } catch (dbErr) {
-    fail(500, 'Dağılım verileri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Dağılım verileri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   const counts = statusPriorityResult.rows[0];
@@ -354,7 +354,7 @@ async function getBottlenecks(user) {
       params
     );
   } catch (dbErr) {
-    fail(500, 'Darboğaz verileri getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Darboğaz verileri getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   const slaBreachByDepartment = slaDeptResult.rows.map((r) => ({ department: r.department_name, count: r.count }));
