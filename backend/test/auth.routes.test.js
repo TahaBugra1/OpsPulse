@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const util = require('node:util');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
@@ -214,6 +215,21 @@ test('POST /api/auth/login - malformed email returns 400 with a message', async 
   assert.equal(res.status, 400);
   assert.equal(typeof res.body.message, 'string');
   assert.ok(res.body.message.length > 0);
+});
+
+// body-parser attaches the raw request body to its parse error, so logging that
+// error would write the submitted password to the server log.
+test('POST /api/auth/login - malformed JSON returns 400 and the submitted content is not logged', async (t) => {
+  const printed = [];
+  t.mock.method(console, 'error', (...args) => printed.push(util.format(...args)));
+
+  const res = await request(app)
+    .post('/api/auth/login')
+    .set('Content-Type', 'application/json')
+    .send('{"email":"someone@example.com","password":"supersecret1"');
+
+  assert.equal(res.status, 400);
+  assert.doesNotMatch(printed.join('\n'), /supersecret1/);
 });
 
 // AC8: register with a password under 8 characters -> 400

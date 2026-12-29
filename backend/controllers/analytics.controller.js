@@ -1,11 +1,12 @@
 const { getSummary, getSla, getEmployeeSummary, getEmployeeSla, getWorkload, getDistribution, getBottlenecks } = require('../services/analytics.service');
+const { sendError } = require('../middleware/errorHandler');
 
 async function getSummaryHandler(req, res) {
   try {
     const result = await getSummary(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Özet getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'Özet getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -14,7 +15,7 @@ async function getSlaHandler(req, res) {
     const result = await getSla(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'SLA verileri getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'SLA verileri getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -26,7 +27,7 @@ async function getMySummaryHandler(req, res) {
     const result = await getEmployeeSummary(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Özet getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'Özet getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -38,7 +39,7 @@ async function getMySlaHandler(req, res) {
     const result = await getEmployeeSla(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'SLA verileri getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'SLA verileri getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -47,7 +48,7 @@ async function getWorkloadHandler(req, res) {
     const result = await getWorkload(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'İş yükü verileri getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'İş yükü verileri getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -56,7 +57,7 @@ async function getDistributionHandler(req, res) {
     const result = await getDistribution(req.query, req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Dağılım verileri getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'Dağılım verileri getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -65,7 +66,7 @@ async function getBottlenecksHandler(req, res) {
     const result = await getBottlenecks(req.user);
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Darboğaz verileri getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'Darboğaz verileri getirilemedi, lütfen tekrar deneyin');
   }
 }
 
