@@ -342,8 +342,9 @@ describe('NewRequest page', () => {
     })
 
     // AC4/AC5: backend returns { suggestion: null } (invalid/unparseable LLM
-    // output, or an inactive/unmatched request type) -> no box, no error.
-    it('shows no AI Önerisi box and no error when the backend returns suggestion: null', async () => {
+    // output, or an inactive/unmatched request type) -> no box and no error,
+    // only a note, so that the button does not look broken.
+    it('shows a note when the backend returns suggestion: null, until a suggestion does come back', async () => {
       const user = userEvent.setup()
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, [makeRequestType()]))
 
@@ -355,15 +356,24 @@ describe('NewRequest page', () => {
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { suggestion: null }))
       await user.click(screen.getByRole('button', { name: 'AI ile Öner' }))
 
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      expect(await screen.findByRole('status')).toHaveTextContent('AI bu talep için öneri veremedi')
       expect(screen.queryByText(/AI Önerisi/)).not.toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      vi.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse(200, {
+          suggestion: { request_type_id: 'type-1', request_type_name: 'Donanım Arızası', priority: 'HIGH' },
+        }),
+      )
+      await user.click(screen.getByRole('button', { name: 'AI ile Öner' }))
+
+      expect(await screen.findByText(/AI Önerisi/)).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
     })
 
     // AC7 (frontend side): a non-2xx response from suggest-classification (e.g.
-    // 429 from the rate limiter) is handled by onError, which just clears the
-    // suggestion - no box, no visible error message anywhere.
-    it('shows no AI Önerisi box and no error when the backend returns a non-2xx response', async () => {
+    // 429 from the rate limiter) gets the same note - no box, no error.
+    it('shows the same note when the backend returns a non-2xx response', async () => {
       const user = userEvent.setup()
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, [makeRequestType()]))
 
@@ -375,7 +385,7 @@ describe('NewRequest page', () => {
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(429, {}))
       await user.click(screen.getByRole('button', { name: 'AI ile Öner' }))
 
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      expect(await screen.findByRole('status')).toHaveTextContent('AI bu talep için öneri veremedi')
       expect(screen.queryByText(/AI Önerisi/)).not.toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })

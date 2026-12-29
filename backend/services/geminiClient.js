@@ -20,7 +20,10 @@ async function callGemini(prompt) {
   );
 
   if (!response.ok) {
-    throw new Error(`Gemini API hatası: ${response.status}`);
+    // Only the reason code: Google's message can contain the API key itself.
+    const { error } = await response.json().catch(() => ({}));
+    const reason = error?.details?.find((detail) => detail.reason)?.reason ?? error?.status ?? 'neden bilinmiyor';
+    throw new Error(`Gemini API hatası: ${response.status} ${reason}`);
   }
 
   const body = await response.json();

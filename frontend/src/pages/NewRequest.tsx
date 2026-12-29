@@ -198,6 +198,11 @@ export default function NewRequest() {
                     </Button>
                   </div>
                 )}
+                {(suggestMutation.isError || suggestMutation.data?.suggestion === null) && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    AI bu talep için öneri veremedi, talep tipini ve önceliği elle seçebilirsiniz.
+                  </p>
+                )}
               </div>
 
               {submitError && (
