@@ -72,6 +72,21 @@ test('authMiddleware - invalid/garbage JWT returns 401 and does not call next', 
   assert.equal(nextCalled, false);
 });
 
+// The server only ever signs with HS256, so any other algorithm is not ours.
+test('authMiddleware - a token signed with another algorithm returns 401 and does not call next', async (t) => {
+  const { user } = await insertUser(t, { mustChangePassword: false });
+  const token = jwt.sign({ sub: user.id }, process.env.JWT_SECRET, { expiresIn: '1h', algorithm: 'HS512' });
+  const res = makeRes();
+  let nextCalled = false;
+
+  await authMiddleware({ headers: { authorization: `Bearer ${token}` } }, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(res.statusCode, 401);
+  assert.equal(nextCalled, false);
+});
+
 // AC7(c) and AC7(d) need a real user row in the DB.
 test('authMiddleware - valid JWT but inactive user returns 403 and does not call next', async (t) => {
   const email = `mw-inactive-${randomUUID()}@opspulse-test.local`;

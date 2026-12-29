@@ -15,7 +15,7 @@ function attachSockets(io) {
 
     let payload;
     try {
-      payload = jwt.verify(token, process.env.JWT_SECRET);
+      payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     } catch (err) {
       return next(new Error('Geçersiz veya süresi dolmuş token'));
     }

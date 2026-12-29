@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { io: ioClient } = require('socket.io-client');
 
@@ -179,6 +180,15 @@ test('Socket.io handshake - invalid JWT is rejected with connect_error', async (
 
   await assert.rejects(waitForConnect(socket));
   assert.equal(socket.connected, false);
+});
+
+test('Socket.io handshake - a token signed with another algorithm is rejected with connect_error', async (t) => {
+  const employee = await registerEmployee();
+  registerCleanup(t, employee, []);
+  const socket = connectSocket(jwt.sign({ sub: employee.id }, process.env.JWT_SECRET, { expiresIn: '1h', algorithm: 'HS512' }));
+  t.after(() => socket.close());
+
+  await assert.rejects(waitForConnect(socket), { message: 'Geçersiz veya süresi dolmuş token' });
 });
 
 // AC3/AC6: owner joins their own request's room, then a claim (assign) triggers
