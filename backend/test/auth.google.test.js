@@ -201,6 +201,23 @@ test('loginWithGoogle - a token with an unverified email is rejected and leaves 
   assert.equal(row.rows[0].google_id, owner.sub);
 });
 
+// Without a client id the library skips the audience check, so a token that was
+// issued for any other app would sign in here.
+test('loginWithGoogle - without GOOGLE_CLIENT_ID every token is rejected and the reason is logged', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
+  const email = allowedEmail();
+  t.after(() => deleteUserByEmail(email));
+  const token = signedGoogleToken(t, { email, email_verified: true, given_name: 'Ada', sub: `google-sub-${randomUUID()}` });
+  delete process.env.GOOGLE_CLIENT_ID;
+
+  await assert.rejects(loginWithGoogle({ id_token: token }), { status: 401 });
+
+  const row = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+  assert.equal(row.rows.length, 0);
+  assert.match(logged.join('\n'), /GOOGLE_CLIENT_ID/);
+});
+
 // AC5: existing user with is_active=false -> 403
 test('loginWithGoogle - inactive existing user rejects with 403', async (t) => {
   const email = allowedEmail();
