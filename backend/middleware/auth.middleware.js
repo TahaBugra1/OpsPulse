@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../services/db');
+const { sendError } = require('./errorHandler');
 
 async function authMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
@@ -20,7 +21,7 @@ async function authMiddleware(req, res, next) {
   try {
     result = await pool.query('SELECT id, role, department_id, is_active, must_change_password FROM users WHERE id = $1', [payload.sub]);
   } catch (dbErr) {
-    return res.status(500).json({ status: 'error', message: 'Bir hata oluştu' });
+    return sendError(res, dbErr, 'Bir hata oluştu');
   }
   const row = result.rows[0];
 

@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../services/db');
 const { setIo } = require('./emitter');
 const { getRequestById } = require('../services/requests.service');
+const { logServerError } = require('../middleware/errorHandler');
 
 function attachSockets(io) {
   setIo(io);
@@ -23,6 +24,7 @@ function attachSockets(io) {
     try {
       result = await pool.query('SELECT id, role, department_id, is_active, must_change_password FROM users WHERE id = $1', [payload.sub]);
     } catch (dbErr) {
+      logServerError(dbErr);
       return next(new Error('Bir hata oluştu'));
     }
     const row = result.rows[0];
@@ -50,7 +52,7 @@ function attachSockets(io) {
         socket.join(`request:${requestId}`);
       } catch (err) {
         // Same rule as sendError: only an error with a status has a message for the client.
-        if (!err.status) console.error(err.stack);
+        logServerError(err);
         socket.emit('error', { message: err.status ? err.message : 'Bir hata oluştu' });
       }
     });

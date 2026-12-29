@@ -7,8 +7,8 @@ const VALID_PRIORITIES = Object.keys(SLA_HOURS);
 const TITLE_MAX_LENGTH = 200;
 const DELETED_COMMENT_TEXT = 'Bu yorum silindi';
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -26,11 +26,10 @@ async function withTransaction(fn) {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    // On a broken connection this fails too, and must not replace the first error.
+    await client.query('ROLLBACK').catch(() => {});
     if (err.status) throw err;
-    const e = new Error('İşlem gerçekleştirilemedi, lütfen tekrar deneyin');
-    e.status = 500;
-    throw e;
+    fail(500, 'İşlem gerçekleştirilemedi, lütfen tekrar deneyin', err);
   } finally {
     client.release();
   }
@@ -58,7 +57,7 @@ async function createRequest({ title, description, request_type_id, priority }, 
       [request_type_id]
     );
   } catch (dbErr) {
-    fail(500, 'Talep oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Talep oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   const requestType = typeResult.rows[0];
   if (!requestType) {
@@ -116,7 +115,7 @@ async function claimRequest(requestId, user) {
   try {
     existing = await pool.query('SELECT id, department_id FROM requests WHERE id = $1', [requestId]);
   } catch (dbErr) {
-    fail(500, 'Talep üstlenilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep üstlenilemedi, lütfen tekrar deneyin', dbErr);
   }
   const request = existing.rows[0];
   if (!request) {
@@ -206,7 +205,7 @@ async function changeRequestStatus(requestId, { status, note }, user) {
       [requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Durum güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Durum güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   const request = existing.rows[0];
   if (!request) {
@@ -313,7 +312,7 @@ async function changePriority(requestId, { priority }, user) {
       [requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Öncelik güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Öncelik güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   const request = existing.rows[0];
   if (!request) {
@@ -490,7 +489,7 @@ async function listRequests(query, user) {
       params
     );
   } catch (dbErr) {
-    fail(500, 'Talepler getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talepler getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows;
@@ -504,7 +503,7 @@ async function fetchEnrichedRequest(id) {
   try {
     result = await pool.query(`${REQUEST_LIST_SELECT} WHERE r.id = $1`, [id]);
   } catch (dbErr) {
-    fail(500, 'Talep getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Talep getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   const request = result.rows[0];
   if (!request) {
@@ -601,7 +600,7 @@ async function listComments(requestId, user) {
       [requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Yorumlar getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Yorumlar getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows;
@@ -628,7 +627,7 @@ async function updateComment(requestId, commentId, content, user) {
       [commentId, requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Yorum güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Yorum güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
   const comment = existing.rows[0];
   if (!comment) {
@@ -648,7 +647,7 @@ async function updateComment(requestId, commentId, content, user) {
       [trimmedContent, commentId]
     );
   } catch (dbErr) {
-    fail(500, 'Yorum güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Yorum güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
 
   let enrichedRow = updateResult.rows[0];
@@ -676,7 +675,7 @@ async function deleteComment(requestId, commentId, user) {
       [commentId, requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Yorum silinemedi, lütfen tekrar deneyin');
+    fail(500, 'Yorum silinemedi, lütfen tekrar deneyin', dbErr);
   }
   const comment = existing.rows[0];
   if (!comment) {
@@ -696,7 +695,7 @@ async function deleteComment(requestId, commentId, user) {
       [DELETED_COMMENT_TEXT, commentId]
     );
   } catch (dbErr) {
-    fail(500, 'Yorum silinemedi, lütfen tekrar deneyin');
+    fail(500, 'Yorum silinemedi, lütfen tekrar deneyin', dbErr);
   }
 
   let enrichedRow = updateResult.rows[0];
@@ -721,7 +720,7 @@ async function listHistory(requestId, user) {
       [requestId]
     );
   } catch (dbErr) {
-    fail(500, 'Geçmiş getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Geçmiş getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return result.rows;

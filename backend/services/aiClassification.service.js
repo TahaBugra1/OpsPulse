@@ -28,14 +28,7 @@ function noSuggestion(reason) {
 }
 
 async function suggestClassification({ title, description }, user, callGeminiFn = callGemini) {
-  let requestTypes;
-  try {
-    requestTypes = await listRequestTypes();
-  } catch (dbErr) {
-    const err = new Error('Talep türleri getirilemedi, lütfen tekrar deneyin');
-    err.status = 500;
-    throw err;
-  }
+  const requestTypes = await listRequestTypes();
 
   const prompt = buildPrompt(title, description, requestTypes.map((rt) => rt.name));
 

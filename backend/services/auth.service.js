@@ -6,8 +6,8 @@ const { normalizeName, normalizeSurname } = require('./validation');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -49,7 +49,7 @@ async function register({ name, surname, email, password, department_id }) {
   try {
     existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
   } catch (dbErr) {
-    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   if (existing.rows.length > 0) {
     fail(409, 'Bu email zaten kayıtlı');
@@ -80,7 +80,7 @@ async function register({ name, surname, email, password, department_id }) {
     if (dbErr.code === '22P02') {
       fail(400, 'Geçersiz departman');
     }
-    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   if (dept.rows.length === 0) {
     fail(400, 'Geçersiz departman');
@@ -100,7 +100,7 @@ async function register({ name, surname, email, password, department_id }) {
     if (dbErr.code === '23505') {
       fail(409, 'Bu email zaten kayıtlı');
     }
-    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Kayıt oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
 
   const user = toPublicUser(result.rows[0]);
@@ -119,7 +119,7 @@ async function login({ email, password, rememberMe }) {
       [email]
     );
   } catch (dbErr) {
-    fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin');
+    fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin', dbErr);
   }
   const row = result.rows[0];
 
@@ -156,7 +156,7 @@ async function loginWithGoogle({ id_token, rememberMe }, verifyFn = verifyGoogle
       [claims.email]
     );
   } catch (dbErr) {
-    fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin');
+    fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin', dbErr);
   }
   const row = result.rows[0];
 
@@ -178,7 +178,7 @@ async function loginWithGoogle({ id_token, rememberMe }, verifyFn = verifyGoogle
       if (dbErr.code === '23505') {
         fail(409, 'Bu email zaten kayıtlı');
       }
-      fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin');
+      fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin', dbErr);
     }
     user = toPublicUser(insertResult.rows[0]);
   } else {
@@ -189,7 +189,7 @@ async function loginWithGoogle({ id_token, rememberMe }, verifyFn = verifyGoogle
     try {
       await pool.query('UPDATE users SET google_id = $1 WHERE id = $2', [claims.sub, row.id]);
     } catch (dbErr) {
-      fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin');
+      fail(500, 'Giriş yapılamadı, lütfen tekrar deneyin', dbErr);
     }
     user = toPublicUser(row);
   }

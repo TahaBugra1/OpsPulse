@@ -28,8 +28,8 @@ const PROFILE_DEPARTMENT_UPDATE = `WITH updated AS (
 // Excludes look-alike characters (0 O 1 l I).
 const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
-function fail(status, message) {
-  const err = new Error(message);
+function fail(status, message, cause) {
+  const err = new Error(message, { cause });
   err.status = status;
   throw err;
 }
@@ -60,7 +60,7 @@ async function getMyProfile(user) {
   try {
     result = await pool.query(PROFILE_SELECT, [user.id]);
   } catch (dbErr) {
-    fail(500, 'Profil getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Profil getirilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   const row = result.rows[0];
@@ -92,7 +92,7 @@ async function updateMyProfile(body, user) {
       user.id,
     ]);
   } catch (dbErr) {
-    fail(500, 'Profil güncellenemedi, lütfen tekrar deneyin');
+    fail(500, 'Profil güncellenemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return toProfile(result.rows[0]);
@@ -119,7 +119,7 @@ async function completeDepartment(body, user) {
     if (dbErr.code === '22P02') {
       fail(400, 'Geçersiz departman');
     }
-    fail(500, 'Departman kaydedilemedi, lütfen tekrar deneyin');
+    fail(500, 'Departman kaydedilemedi, lütfen tekrar deneyin', dbErr);
   }
   if (dept.rows.length === 0) {
     fail(400, 'Geçersiz departman');
@@ -129,7 +129,7 @@ async function completeDepartment(body, user) {
   try {
     result = await pool.query(PROFILE_DEPARTMENT_UPDATE, [body.department_id, user.id]);
   } catch (dbErr) {
-    fail(500, 'Departman kaydedilemedi, lütfen tekrar deneyin');
+    fail(500, 'Departman kaydedilemedi, lütfen tekrar deneyin', dbErr);
   }
 
   return toProfile(result.rows[0]);
@@ -146,7 +146,7 @@ async function changeMyPassword(body, user) {
   try {
     existing = await pool.query('SELECT password_hash FROM users WHERE id = $1', [user.id]);
   } catch (dbErr) {
-    fail(500, 'Şifre değiştirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Şifre değiştirilemedi, lütfen tekrar deneyin', dbErr);
   }
   const row = existing.rows[0];
 
@@ -179,7 +179,7 @@ async function changeMyPassword(body, user) {
       [passwordHash, user.id, row.password_hash]
     );
   } catch (dbErr) {
-    fail(500, 'Şifre değiştirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Şifre değiştirilemedi, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(409, 'Şifre bu sırada değişti, lütfen tekrar deneyin');
@@ -204,7 +204,7 @@ async function listUsers(user) {
   try {
     result = await pool.query(USER_LIST_SELECT);
   } catch (dbErr) {
-    fail(500, 'Kullanıcılar getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Kullanıcılar getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -220,7 +220,7 @@ async function listMyTeam(user) {
       [user.department_id]
     );
   } catch (dbErr) {
-    fail(500, 'Ekip listesi getirilemedi, lütfen tekrar deneyin');
+    fail(500, 'Ekip listesi getirilemedi, lütfen tekrar deneyin', dbErr);
   }
   return result.rows;
 }
@@ -266,7 +266,7 @@ async function createUser(body, user) {
     existingEmail = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     dept = await pool.query('SELECT id FROM departments WHERE id = $1 AND is_active = true', [body.department_id]);
   } catch (dbErr) {
-    fail(500, 'Kullanıcı oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Kullanıcı oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
   if (existingEmail.rows.length > 0) {
     fail(409, 'Bu email zaten kayıtlı');
@@ -287,7 +287,7 @@ async function createUser(body, user) {
       [normalizedName.value, normalizedSurname.value, email, passwordHash, body.role, body.department_id]
     );
   } catch (dbErr) {
-    fail(500, 'Kullanıcı oluşturulamadı, lütfen tekrar deneyin');
+    fail(500, 'Kullanıcı oluşturulamadı, lütfen tekrar deneyin', dbErr);
   }
 
   return { ...result.rows[0], temporary_password: temporaryPassword };
@@ -308,7 +308,7 @@ async function resetUserPassword(targetId, user) {
     if (dbErr.code === '22P02') {
       fail(404, 'Kullanıcı bulunamadı');
     }
-    fail(500, 'Şifre sıfırlanamadı, lütfen tekrar deneyin');
+    fail(500, 'Şifre sıfırlanamadı, lütfen tekrar deneyin', dbErr);
   }
   const target = existing.rows[0];
 
@@ -334,7 +334,7 @@ async function resetUserPassword(targetId, user) {
       [passwordHash, targetId]
     );
   } catch (dbErr) {
-    fail(500, 'Şifre sıfırlanamadı, lütfen tekrar deneyin');
+    fail(500, 'Şifre sıfırlanamadı, lütfen tekrar deneyin', dbErr);
   }
 
   return { temporary_password: temporaryPassword };
@@ -358,7 +358,7 @@ async function deactivateUser(targetId, user) {
       [targetId]
     );
   } catch (dbErr) {
-    fail(500, 'Kullanıcı pasife alınamadı, lütfen tekrar deneyin');
+    fail(500, 'Kullanıcı pasife alınamadı, lütfen tekrar deneyin', dbErr);
   }
   if (result.rowCount === 0) {
     fail(404, 'Kullanıcı bulunamadı');
