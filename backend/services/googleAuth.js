@@ -8,6 +8,11 @@ async function verifyGoogleToken(idToken) {
     audience: process.env.GOOGLE_CLIENT_ID,
   });
   const payload = ticket.getPayload();
+  // The caller finds the account by this email, so the token has to prove that the
+  // address belongs to this Google user.
+  if (payload.email_verified !== true) {
+    throw new Error('Google e-posta adresi doğrulanmamış');
+  }
   return {
     email: payload.email,
     given_name: payload.given_name,

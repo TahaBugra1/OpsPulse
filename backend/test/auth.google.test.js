@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { generateKeyPairSync, randomUUID } = require('node:crypto');
+const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
 
 // ../server must be required first: it loads dotenv (DATABASE_URL,
@@ -150,6 +151,54 @@ test('loginWithGoogle - verifyFn throwing rejects with 401', async () => {
       return true;
     }
   );
+});
+
+// A Google id_token signed with our own key in place of Google's, so that the
+// real verifyGoogleToken runs instead of a fake one.
+function signedGoogleToken(t, claims) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  t.mock.method(OAuth2Client.prototype, 'getFederatedSignonCertsAsync', async () => ({
+    certs: { test: publicKey },
+    format: 'PEM',
+  }));
+  process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+  return jwt.sign(claims, privateKey, {
+    algorithm: 'RS256',
+    keyid: 'test',
+    issuer: 'https://accounts.google.com',
+    audience: 'test-client-id',
+    expiresIn: '1h',
+  });
+}
+
+test('loginWithGoogle - a token with a verified email signs in to the existing account', async (t) => {
+  const email = allowedEmail();
+  t.after(() => deleteUserByEmail(email));
+  const owner = { email, given_name: 'Ada', family_name: 'Lovelace', sub: `google-sub-${randomUUID()}` };
+  const first = await loginWithGoogle({ id_token: 'fake' }, fakeVerifyFor(owner));
+
+  const result = await loginWithGoogle({ id_token: signedGoogleToken(t, { ...owner, email_verified: true }) });
+
+  assert.equal(result.user.id, first.user.id);
+});
+
+// Without this check, anyone could enter a colleague's account by typing the
+// colleague's address into a Google account of their own.
+test('loginWithGoogle - a token with an unverified email is rejected and leaves the account alone', async (t) => {
+  const email = allowedEmail();
+  t.after(() => deleteUserByEmail(email));
+  const owner = { email, given_name: 'Ada', family_name: 'Lovelace', sub: `google-sub-${randomUUID()}` };
+  await loginWithGoogle({ id_token: 'fake' }, fakeVerifyFor(owner));
+  const stranger = { ...owner, sub: `google-sub-${randomUUID()}`, email_verified: false };
+
+  await assert.rejects(loginWithGoogle({ id_token: signedGoogleToken(t, stranger) }), { status: 401 });
+
+  const row = await pool.query('SELECT google_id FROM users WHERE email = $1', [email]);
+  assert.equal(row.rows[0].google_id, owner.sub);
 });
 
 // AC5: existing user with is_active=false -> 403
