@@ -152,4 +152,32 @@ describe('App routing', () => {
     // still on the login form, nothing crashed or navigated away
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
   })
+
+  function answerRequestDetail(respond: (attempt: number) => Response) {
+    let attempts = 0
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).endsWith('/api/requests/some-id') ? respond(++attempts) : jsonResponse(200, []),
+    )
+    seedSession()
+    setPath('/requests/some-id')
+    render(<App />)
+    return () => attempts
+  }
+
+  // Repeating a request the server refused gives the same answer, only later.
+  it('shows that a request does not exist without asking the server again', async () => {
+    const attempts = answerRequestDetail(() => jsonResponse(404, { message: 'Talep bulunamadı' }))
+
+    expect(await screen.findByText('Talep bulunamadı')).toBeInTheDocument()
+    expect(attempts()).toBe(1)
+  })
+
+  it('asks again after a server error', async () => {
+    const attempts = answerRequestDetail((attempt) =>
+      attempt === 1 ? jsonResponse(500, { message: 'Bir hata oluştu' }) : jsonResponse(404, { message: 'Talep bulunamadı' }),
+    )
+
+    expect(await screen.findByText('Talep bulunamadı', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(attempts()).toBe(2)
+  })
 })

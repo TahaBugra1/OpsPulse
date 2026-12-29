@@ -8,7 +8,7 @@ import { AppShell, getLandingPath } from '@/components/AppShell'
 import { GuestOnlyRoute, IncompleteProfileRoute, PasswordChangeRoute, ProtectedRoute, RoleRoute } from '@/components/ProtectedRoute'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { SocketProvider } from '@/context/SocketContext'
-import { setUnauthorizedHandler } from '@/lib/api'
+import { ApiError, setUnauthorizedHandler } from '@/lib/api'
 import AdminCatalog from '@/pages/AdminCatalog'
 import AdminUsers from '@/pages/AdminUsers'
 import Analytics from '@/pages/Analytics'
@@ -24,7 +24,15 @@ import RequestDetail from '@/pages/RequestDetail'
 import Requests from '@/pages/Requests'
 import Team from '@/pages/Team'
 
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // A 4xx is the server's final answer. Anything else may pass, so it gets
+      // the library's usual three retries.
+      retry: (failureCount, error) => !(error instanceof ApiError && error.status < 500) && failureCount < 3,
+    },
+  },
+})
 
 function AuthWiring() {
   const { logout } = useAuth()
