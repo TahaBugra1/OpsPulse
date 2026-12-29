@@ -9,7 +9,9 @@ const loginLimiter = rateLimit({
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => req.body.email || 'unknown',
+  // One counter per account: users.email is citext, which ignores case and also
+  // reads İ as i. toLowerCase() alone would keep İ apart.
+  keyGenerator: (req) => String(req.body.email || 'unknown').replace(/İ/g, 'i').toLowerCase(),
   message: { status: 'error', message: 'Çok fazla giriş denemesi yapıldı, lütfen 15 dakika sonra tekrar deneyin' },
 });
 

@@ -205,6 +205,23 @@ test('POST /api/auth/login - 6th sequential login attempt for the same email ret
   });
 });
 
+// users.email is citext, so all of these reach the same account. İ is not covered
+// by toLowerCase(), which turns it into two characters.
+test('POST /api/auth/login - other spellings of a blocked email are blocked too', async () => {
+  const email = `limit-${randomUUID()}@${ALLOWED_DOMAIN}`;
+  const attempt = async (spelling) => {
+    const res = await request(app).post('/api/auth/login').send({ email: spelling, password: 'wrong-password' });
+    return res.status;
+  };
+  for (let i = 0; i < 5; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    assert.equal(await attempt(email), 401);
+  }
+
+  assert.equal(await attempt(email.toUpperCase()), 429);
+  assert.equal(await attempt(email.replace('limit', 'lİmit')), 429);
+});
+
 // login with a malformed email -> 400, same guard as register, never reaches the DB
 test('POST /api/auth/login - malformed email returns 400 with a message', async () => {
   const res = await request(app).post('/api/auth/login').send({
