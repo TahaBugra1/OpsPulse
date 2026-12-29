@@ -1,5 +1,6 @@
 const { register, login, loginWithGoogle } = require('../services/auth.service');
 const { listActiveDepartments } = require('../services/departments.service');
+const { sendError } = require('../middleware/errorHandler');
 
 async function postRegister(req, res) {
   try {
@@ -7,7 +8,7 @@ async function postRegister(req, res) {
     const result = await register({ name, surname, email, password, department_id });
     res.status(201).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Kayıt oluşturulamadı, lütfen tekrar deneyin' });
+    sendError(res, err, 'Kayıt oluşturulamadı, lütfen tekrar deneyin');
   }
 }
 
@@ -16,7 +17,7 @@ async function getPublicDepartments(req, res) {
     const result = await listActiveDepartments();
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Departmanlar getirilemedi, lütfen tekrar deneyin' });
+    sendError(res, err, 'Departmanlar getirilemedi, lütfen tekrar deneyin');
   }
 }
 
@@ -26,7 +27,7 @@ async function postLogin(req, res) {
     const result = await login({ email, password, rememberMe });
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Giriş yapılamadı' });
+    sendError(res, err, 'Giriş yapılamadı');
   }
 }
 
@@ -36,7 +37,7 @@ async function postGoogleLogin(req, res) {
     const result = await loginWithGoogle({ id_token, rememberMe });
     res.status(200).json(result);
   } catch (err) {
-    res.status(err.status || 500).json({ status: 'error', message: err.message || 'Giriş yapılamadı' });
+    sendError(res, err, 'Giriş yapılamadı');
   }
 }
 

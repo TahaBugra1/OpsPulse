@@ -159,6 +159,20 @@ test('POST /api/requests - valid creation returns 201 with server-derived depart
   assert.equal(mediumSlaDueAt, mediumCreatedAt + SLA_HOURS.MEDIUM * 60 * 60 * 1000);
 });
 
+// createRequest calls title.trim(), which throws on a number. Nobody planned for
+// that error, and its text describes the code, so it must not reach the client.
+test('POST /api/requests - an unexpected error inside the service does not expose its text', async (t) => {
+  t.mock.method(console, 'error', () => {});
+
+  const res = await request(app)
+    .post('/api/requests')
+    .set('Authorization', `Bearer ${itAuthorityToken}`)
+    .send({ title: 5, description: 'x', request_type_id: passwordResetTypeId });
+
+  assert.ok(res.status >= 400);
+  assert.doesNotMatch(res.body.message, /is not a function/);
+});
+
 // AC2: assign by correct-department authority on OPEN request -> 200, ASSIGNED, assigned_to set.
 test('POST /api/requests/:id/assign - correct-department authority claims OPEN request', async (t) => {
   const employee = await registerEmployee();
