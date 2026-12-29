@@ -1,4 +1,11 @@
 const NAME_MAX_LENGTH = 150;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// UUID olmayan bir değer Postgres'e giderse sorgu hata verir ve yanıt 500 olur.
+// Tip kontrolü şart: regex, tek elemanlı bir diziyi de metne çevirip kabul eder.
+function isUuid(value) {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
 
 // Ad: zorunlu. Trim edilmiş değeri döner; eksik, boş/whitespace veya
 // 150 karakterden uzunsa geçersiz.
@@ -19,4 +26,4 @@ function normalizeSurname(value) {
   return { ok: true, value: trimmed.length === 0 ? null : trimmed };
 }
 
-module.exports = { normalizeName, normalizeSurname, NAME_MAX_LENGTH };
+module.exports = { isUuid, normalizeName, normalizeSurname, NAME_MAX_LENGTH };
