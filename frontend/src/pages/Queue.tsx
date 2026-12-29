@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { PackageOpen } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
@@ -107,22 +107,24 @@ export default function Queue() {
   const [qInput, setQInput] = useState(urlQ)
   const [debouncedQ, setDebouncedQ] = useState(urlQ)
 
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      setDebouncedQ(qInput)
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          if (qInput) next.set('q', qInput)
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
-    }, 300)
+  // setSearchParams passes the params of the render it came from, so a plain
+  // closure would undo a filter picked after the timer was set.
+  const applySearch = useEffectEvent(() => {
+    setDebouncedQ(qInput)
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (qInput) next.set('q', qInput)
+        else next.delete('q')
+        return next
+      },
+      { replace: true },
+    )
+  })
 
+  useEffect(() => {
+    const handle = setTimeout(applySearch, 300)
     return () => clearTimeout(handle)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qInput])
 
   const visibleRequestTypes =

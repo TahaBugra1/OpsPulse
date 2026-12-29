@@ -480,6 +480,23 @@ describe('Queue page', () => {
     vi.useRealTimers()
   })
 
+  // The timer has to add q to the URL as it is when it fires, not as it was
+  // when typing stopped.
+  it('keeps a filter picked while the search timer is still running', async () => {
+    const user = userEvent.setup()
+    mockRequestTypesFetch()
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, []))
+
+    renderQueue(authorityUser)
+
+    await user.type(screen.getByLabelText('Ara'), 'lazer')
+    await user.selectOptions(screen.getByLabelText('Öncelik'), 'HIGH')
+
+    await waitFor(() => expect(String(vi.mocked(fetch).mock.calls.at(-1)?.[0])).toContain('q=lazer'))
+    expect(screen.getByLabelText('Öncelik')).toHaveValue('HIGH')
+    expect(String(vi.mocked(fetch).mock.calls.at(-1)?.[0])).toContain('priority=HIGH')
+  })
+
   // AC7: selecting a request-type or priority dropdown option triggers an
   // immediate refetch, with no debounce wait needed.
   it('refetches immediately when the priority filter dropdown changes, with no debounce wait', async () => {
@@ -950,13 +967,9 @@ describe('Queue page', () => {
   // ---------------------------------------------------------------------
 
   describe('Date range and saved filters', () => {
-    // The 300ms search-debounce effect uses a real setTimeout that keeps
-    // ticking regardless of intervening state updates; with real timers it
-    // can fire mid-test (after enough real wall-clock time has elapsed from
-    // user interactions) and re-derive the URL from a stale snapshot,
-    // clobbering a filter set moments earlier. Fake timers (advanced only via
-    // userEvent's own internal ticks) keep every test's timing deterministic,
-    // matching the existing "debounces the search input" test's approach.
+    // Fake timers (advanced only via userEvent's own internal ticks) keep the
+    // 300ms search debounce deterministic, matching the existing "debounces the
+    // search input" test's approach.
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
     })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { PackageOpen } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
@@ -50,22 +50,24 @@ export default function Requests() {
   const [qInput, setQInput] = useState(urlQ)
   const [debouncedQ, setDebouncedQ] = useState(urlQ)
 
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      setDebouncedQ(qInput)
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          if (qInput) next.set('q', qInput)
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
-    }, 300)
+  // setSearchParams passes the params of the render it came from, so a plain
+  // closure would undo a filter picked after the timer was set.
+  const applySearch = useEffectEvent(() => {
+    setDebouncedQ(qInput)
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (qInput) next.set('q', qInput)
+        else next.delete('q')
+        return next
+      },
+      { replace: true },
+    )
+  })
 
+  useEffect(() => {
+    const handle = setTimeout(applySearch, 300)
     return () => clearTimeout(handle)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qInput])
 
   const visibleRequestTypes =
