@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const pool = require('./db');
-const { normalizeName, normalizeSurname } = require('./validation');
+const { isUuid, normalizeName, normalizeSurname } = require('./validation');
 
 const PROFILE_SELECT = `SELECT u.id, u.name, u.surname, u.email, u.role, u.department_id, d.name AS department_name,
      (u.password_hash IS NOT NULL) AS has_password
@@ -233,7 +233,7 @@ async function createUser(body, user) {
   }
 
   const email = body.email;
-  if (!EMAIL_RE.test(email || '')) {
+  if (typeof email !== 'string' || !EMAIL_RE.test(email)) {
     fail(400, 'Geçersiz email formatı');
   }
   const domain = (email.split('@')[1] || '').toLowerCase();
@@ -256,6 +256,9 @@ async function createUser(body, user) {
 
   if (!body.department_id) {
     fail(400, 'Departman seçilmeli');
+  }
+  if (!isUuid(body.department_id)) {
+    fail(400, 'Geçersiz departman');
   }
 
   let existingEmail, dept;
@@ -340,6 +343,9 @@ async function resetUserPassword(targetId, user) {
 async function deactivateUser(targetId, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
+  }
+  if (!isUuid(targetId)) {
+    fail(404, 'Kullanıcı bulunamadı');
   }
   if (targetId === user.id) {
     fail(400, 'Kendi hesabınızı pasife alamazsınız');

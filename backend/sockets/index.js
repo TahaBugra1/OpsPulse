@@ -49,7 +49,9 @@ function attachSockets(io) {
         await getRequestById(requestId, socket.user);
         socket.join(`request:${requestId}`);
       } catch (err) {
-        socket.emit('error', { message: err.message });
+        // Same rule as sendError: only an error with a status has a message for the client.
+        if (!err.status) console.error(err.stack);
+        socket.emit('error', { message: err.status ? err.message : 'Bir hata oluştu' });
       }
     });
   });

@@ -441,6 +441,23 @@ describe('Requests page', () => {
       vi.useRealTimers()
     })
 
+    // The timer has to add q to the URL as it is when it fires, not as it was
+    // when typing stopped.
+    it('keeps a filter picked while the search timer is still running', async () => {
+      const user = userEvent.setup()
+      mockRequestTypesFetch()
+      vi.mocked(fetch).mockResolvedValue(jsonResponse(200, []))
+
+      renderRequests()
+
+      await user.type(screen.getByLabelText('Ara'), 'lazer')
+      await user.selectOptions(screen.getByLabelText('Öncelik'), 'HIGH')
+
+      const url = screen.getByTestId('url-probe')
+      await waitFor(() => expect(url).toHaveTextContent('q=lazer'))
+      expect(url).toHaveTextContent('priority=HIGH')
+    })
+
     // AC2: selecting a status dropdown option triggers an immediate refetch,
     // with no debounce wait needed.
     it('refetches immediately when the status filter dropdown changes, with no debounce wait', async () => {

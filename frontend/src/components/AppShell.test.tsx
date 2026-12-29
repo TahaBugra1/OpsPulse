@@ -79,44 +79,9 @@ function Bomb(): never {
   throw new Error('boom')
 }
 
-// Investigated directly (see PR/task notes): userEvent.click() DOES open this
-// Base UI (@base-ui/react/menu) dropdown correctly and quickly — aria-expanded
-// flips to "true" within ~100ms of the click, confirmed with a scratch repro
-// that logged pointerdown/mousedown/click events and aria-expanded on every
-// tick. The PointerEvent polyfill in src/test/setup.ts is not the problem;
-// pointerType/isPrimary/button/buttons all arrive correctly (userEvent
-// overwrites them explicitly via its own event-init logic regardless of the
-// polyfill's constructor defaults).
-//
-// The real, measured cost lives entirely *after* the menu opens, in Base UI's
-// popup-open machinery (FloatingFocusManager / focus-guard / tabbable-scan
-// setup that mounts once `open` becomes true) running under jsdom. This
-// reproduces identically with zero user interaction at all — rendering the
-// same menu with `defaultOpen` (no click, fireEvent or userEvent) shows the
-// same multi-ten-second stall before the popup's contents become queryable,
-// even though a plain synchronous `document.querySelector`/`queryByRole`
-// call finds the already-rendered menu item in single-digit milliseconds.
-// So this is not about which synthetic event opens the trigger; it is a
-// jsdom performance/settling issue in Base UI's open-popup mount path itself.
-//
-// Measured via `npx vitest run src/components/AppShell.test.tsx --reporter=verbose`
-// on this machine (the three tests below that open this menu, in one run):
-// 58.3s, 67.1s, 71.0s. `openUserMenu` below waits (with a real, budgeted
-// timeout, not an unexplained huge one) for `aria-expanded` to flip on the
-// trigger —
-// once that happens the popup content is already in the DOM, so the menu
-// item itself can be queried synchronously with `getByRole` immediately
-// after, with no further waiting needed.
-const MENU_SETTLE_TIMEOUT_MS = 90_000
-
 async function openUserMenu(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
   await user.click(trigger)
-  await waitFor(
-    () => {
-      expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    },
-    { timeout: MENU_SETTLE_TIMEOUT_MS },
-  )
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
 }
 
 function renderShell(user: AuthUser, initialPath = '/requests') {
@@ -200,10 +165,6 @@ describe('AppShell', () => {
   })
 
   // AC5: clicking "Çıkış Yap" calls logout (observed via cleared session storage)
-  //
-  // See openUserMenu above for why this uses a real userEvent.click() (which
-  // opens the menu correctly and quickly) plus a budgeted, measured wait for
-  // the popup to settle under jsdom, rather than a shortcut event type.
   it(
     'clears the session when "Çıkış Yap" is clicked',
     async () => {
@@ -218,7 +179,6 @@ describe('AppShell', () => {
       expect(sessionStorage.getItem('opspulse_token')).toBeNull()
       expect(sessionStorage.getItem('opspulse_user')).toBeNull()
     },
-    MENU_SETTLE_TIMEOUT_MS + 10_000,
   )
 
   // AC1/AC6: content renders through <Outlet/>
@@ -245,7 +205,6 @@ describe('AppShell', () => {
 
       expect(screen.getByText('PROFILE PAGE')).toBeInTheDocument()
     },
-    MENU_SETTLE_TIMEOUT_MS + 10_000,
   )
 
   it('does not show the "Profilim"/"Çıkış Yap" menu items until the user block is clicked', () => {
@@ -308,7 +267,6 @@ describe('AppShell', () => {
         await openUserMenu(user, screen.getByRole('button', { name: /Taha/ }))
         expect(screen.getByRole('menuitem', { name: 'Çıkış Yap' })).toBeInTheDocument()
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
   })
 
@@ -387,12 +345,7 @@ describe('AppShell', () => {
 
     async function openBell(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
       await user.click(trigger)
-      await waitFor(
-        () => {
-          expect(trigger).toHaveAttribute('aria-expanded', 'true')
-        },
-        { timeout: MENU_SETTLE_TIMEOUT_MS },
-      )
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
     }
 
     // AC1: no badge shown when the unread count is 0
@@ -458,7 +411,6 @@ describe('AppShell', () => {
           vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith('/api/notifications')),
         ).toBe(true)
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
 
     // AC4: clicking a notification marks it read, closes the dropdown, and navigates
@@ -494,7 +446,6 @@ describe('AppShell', () => {
         await waitFor(() => expect(screen.queryByText('Talebiniz üstlenildi')).not.toBeInTheDocument())
         await waitFor(() => expect(screen.getByText('REQUEST DETAIL PAGE')).toBeInTheDocument())
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
 
     // AC4 edge case: a notification with request_id === null marks read but does not navigate
@@ -529,7 +480,6 @@ describe('AppShell', () => {
         expect(screen.getByText('REQUESTS PAGE')).toBeInTheDocument()
         expect(screen.queryByText('REQUEST DETAIL PAGE')).not.toBeInTheDocument()
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
 
     // AC5: "Tümünü Okundu İşaretle" calls PATCH /api/notifications/read-all
@@ -561,7 +511,6 @@ describe('AppShell', () => {
           ).toBe(true),
         )
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
 
     // AC11: with no SocketProvider connection (useSocket() returns null, e.g. no
@@ -617,7 +566,6 @@ describe('AppShell', () => {
         )
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       },
-      MENU_SETTLE_TIMEOUT_MS + 10_000,
     )
   })
 })

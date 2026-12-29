@@ -1,7 +1,10 @@
 const pool = require('./db');
+const { isUuid } = require('./validation');
 const { emitToRequestRoom, emitToUserRoom, emitToDepartmentQueue } = require('../sockets/emitter');
 
 const SLA_HOURS = { HIGH: 4, MEDIUM: 24, LOW: 72 };
+const VALID_PRIORITIES = Object.keys(SLA_HOURS);
+const TITLE_MAX_LENGTH = 200;
 const DELETED_COMMENT_TEXT = 'Bu yorum silindi';
 
 function fail(status, message) {
@@ -38,8 +41,14 @@ async function createRequest({ title, description, request_type_id, priority }, 
     fail(403, 'Bu işlem için yetkiniz yok');
   }
 
-  if (!title || !title.trim() || !description || !description.trim()) {
+  if (typeof title !== 'string' || !title.trim() || typeof description !== 'string' || !description.trim()) {
     fail(400, 'Başlık ve açıklama zorunlu');
+  }
+  if (title.length > TITLE_MAX_LENGTH) {
+    fail(400, 'Başlık en fazla 200 karakter olabilir');
+  }
+  if (!isUuid(request_type_id)) {
+    fail(404, 'Talep türü bulunamadı');
   }
 
   let typeResult;
@@ -60,7 +69,7 @@ async function createRequest({ title, description, request_type_id, priority }, 
   }
 
   const resolvedPriority = priority || 'MEDIUM';
-  if (!SLA_HOURS[resolvedPriority]) {
+  if (!VALID_PRIORITIES.includes(resolvedPriority)) {
     fail(400, 'Geçersiz öncelik');
   }
 
@@ -98,6 +107,9 @@ async function createRequest({ title, description, request_type_id, priority }, 
 async function claimRequest(requestId, user) {
   if (user.role !== 'DEPARTMENT_AUTHORITY') {
     fail(403, 'Bu işlem için yetkiniz yok');
+  }
+  if (!isUuid(requestId)) {
+    fail(404, 'Talep bulunamadı');
   }
 
   let existing;
@@ -182,6 +194,9 @@ async function changeRequestStatus(requestId, { status, note }, user) {
 
   if (status === 'REJECTED' && (typeof note !== 'string' || !note.trim())) {
     fail(400, 'Red sebebi belirtilmeli');
+  }
+  if (!isUuid(requestId)) {
+    fail(404, 'Talep bulunamadı');
   }
 
   let existing;
@@ -284,8 +299,11 @@ async function changeRequestStatus(requestId, { status, note }, user) {
 }
 
 async function changePriority(requestId, { priority }, user) {
-  if (!SLA_HOURS[priority]) {
+  if (!VALID_PRIORITIES.includes(priority)) {
     fail(400, 'Geçersiz öncelik');
+  }
+  if (!isUuid(requestId)) {
+    fail(404, 'Talep bulunamadı');
   }
 
   let existing;
@@ -377,7 +395,6 @@ const HISTORY_SELECT = `
 `;
 
 const VALID_STATUSES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED'];
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 // The regex alone lets 2026-13-45 / 2026-02-30 through to Postgres, which then 500s.
@@ -400,10 +417,10 @@ async function listRequests(query, user) {
   const dateFrom = query && query.date_from;
   const dateTo = query && query.date_to;
 
-  if (requestTypeId && !UUID_REGEX.test(requestTypeId)) {
+  if (requestTypeId && !isUuid(requestTypeId)) {
     fail(400, 'Geçersiz talep türü');
   }
-  if (priority && !SLA_HOURS[priority]) {
+  if (priority && !VALID_PRIORITIES.includes(priority)) {
     fail(400, 'Geçersiz öncelik');
   }
   if (dateFrom && !isValidDate(dateFrom)) {
@@ -480,6 +497,9 @@ async function listRequests(query, user) {
 }
 
 async function fetchEnrichedRequest(id) {
+  if (!isUuid(id)) {
+    fail(404, 'Talep bulunamadı');
+  }
   let result;
   try {
     result = await pool.query(`${REQUEST_LIST_SELECT} WHERE r.id = $1`, [id]);
@@ -597,6 +617,9 @@ async function updateComment(requestId, commentId, content, user) {
   }
 
   await getRequestById(requestId, user);
+  if (!isUuid(commentId)) {
+    fail(404, 'Yorum bulunamadı');
+  }
 
   let existing;
   try {
@@ -642,6 +665,9 @@ async function updateComment(requestId, commentId, content, user) {
 
 async function deleteComment(requestId, commentId, user) {
   await getRequestById(requestId, user);
+  if (!isUuid(commentId)) {
+    fail(404, 'Yorum bulunamadı');
+  }
 
   let existing;
   try {

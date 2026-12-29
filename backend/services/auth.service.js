@@ -37,7 +37,7 @@ function emailDomain(email) {
 }
 
 async function register({ name, surname, email, password, department_id }) {
-  if (!EMAIL_RE.test(email || '')) {
+  if (typeof email !== 'string' || !EMAIL_RE.test(email)) {
     fail(400, 'Geçersiz email formatı');
   }
 
@@ -55,7 +55,7 @@ async function register({ name, surname, email, password, department_id }) {
     fail(409, 'Bu email zaten kayıtlı');
   }
 
-  if (!password || password.length < 8) {
+  if (typeof password !== 'string' || password.length < 8) {
     fail(400, 'Şifre en az 8 karakter olmalı');
   }
 
@@ -109,7 +109,7 @@ async function register({ name, surname, email, password, department_id }) {
 }
 
 async function login({ email, password, rememberMe }) {
-  if (!EMAIL_RE.test(email || '')) {
+  if (typeof email !== 'string' || !EMAIL_RE.test(email)) {
     fail(400, 'Geçersiz email formatı');
   }
   let result;
@@ -127,7 +127,7 @@ async function login({ email, password, rememberMe }) {
     fail(401, 'Email veya şifre hatalı');
   }
 
-  const match = await bcrypt.compare(password || '', row.password_hash);
+  const match = await bcrypt.compare(typeof password === 'string' ? password : '', row.password_hash);
   if (!match) {
     fail(401, 'Email veya şifre hatalı');
   }

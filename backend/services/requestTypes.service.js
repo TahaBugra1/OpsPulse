@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { isUuid } = require('./validation');
 
 function fail(status, message) {
   const err = new Error(message);
@@ -50,6 +51,9 @@ async function createRequestType(body, user) {
   if (!body.department_id) {
     fail(400, 'Departman seçilmeli');
   }
+  if (!isUuid(body.department_id)) {
+    fail(400, 'Geçersiz departman');
+  }
 
   let existingName, dept;
   try {
@@ -81,12 +85,18 @@ async function updateRequestType(id, body, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
   }
+  if (!isUuid(id)) {
+    fail(404, 'Talep türü bulunamadı');
+  }
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > REQUEST_TYPE_NAME_MAX_LENGTH) {
     fail(400, 'Talep türü adı zorunlu ve en fazla 150 karakter olabilir');
   }
   if (!body.department_id) {
     fail(400, 'Departman seçilmeli');
+  }
+  if (!isUuid(body.department_id)) {
+    fail(400, 'Geçersiz departman');
   }
 
   let existingName, dept;
@@ -122,6 +132,9 @@ async function deactivateRequestType(id, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
   }
+  if (!isUuid(id)) {
+    fail(404, 'Talep türü bulunamadı');
+  }
   let result;
   try {
     result = await pool.query(
@@ -140,6 +153,9 @@ async function deactivateRequestType(id, user) {
 async function activateRequestType(id, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
+  }
+  if (!isUuid(id)) {
+    fail(404, 'Talep türü bulunamadı');
   }
   let result;
   try {

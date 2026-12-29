@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { isUuid } = require('./validation');
 
 function fail(status, message) {
   const err = new Error(message);
@@ -68,6 +69,9 @@ async function updateDepartment(id, body, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
   }
+  if (!isUuid(id)) {
+    fail(404, 'Departman bulunamadı');
+  }
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > DEPARTMENT_NAME_MAX_LENGTH) {
     fail(400, 'Departman adı zorunlu ve en fazla 100 karakter olabilir');
@@ -108,6 +112,9 @@ async function deactivateDepartment(id, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
   }
+  if (!isUuid(id)) {
+    fail(404, 'Departman bulunamadı');
+  }
 
   const client = await pool.connect();
   try {
@@ -141,6 +148,9 @@ async function deactivateDepartment(id, user) {
 async function activateDepartment(id, user) {
   if (user.role !== 'ADMIN') {
     fail(403, 'Bu işlem için yetkiniz yok');
+  }
+  if (!isUuid(id)) {
+    fail(404, 'Departman bulunamadı');
   }
   let result;
   try {

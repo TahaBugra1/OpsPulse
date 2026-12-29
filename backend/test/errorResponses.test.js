@@ -28,6 +28,7 @@ for (const [, service] of loadAll('services', '.service.js')) {
 }
 
 const errorHandler = require('../middleware/errorHandler');
+const attachSockets = require('../sockets');
 
 function makeRes() {
   return {
@@ -82,6 +83,26 @@ test('errorHandler - an error without a status is answered with a 500 that hides
   assert.equal(res.statusCode, 500);
   assert.ok(res.body.message);
   assert.ok(!res.body.message.includes(INTERNAL), res.body.message);
+  assert.ok(log().includes(INTERNAL));
+});
+
+test('join:request - an unexpected error is answered without its text, which goes to the log', async (t) => {
+  const log = captureLog(t);
+  const handlers = {};
+  const sent = [];
+  const socket = {
+    user: { id: 'user-1', role: 'EMPLOYEE', department_id: 'dept-1' },
+    join() {},
+    on: (event, handler) => {
+      handlers[event] = handler;
+    },
+    emit: (event, payload) => sent.push([event, payload]),
+  };
+  attachSockets({ use() {}, on: (event, handler) => handler(socket) });
+
+  await handlers['join:request']('request-1');
+
+  assert.deepEqual(sent, [['error', { message: 'Bir hata oluştu' }]]);
   assert.ok(log().includes(INTERNAL));
 });
 

@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { isUuid } = require('./validation');
 
 function fail(status, message) {
   const err = new Error(message);
@@ -33,6 +34,10 @@ async function listNotifications(user) {
 }
 
 async function markAsRead(notificationId, user) {
+  if (!isUuid(notificationId)) {
+    fail(404, 'Bildirim bulunamadı');
+  }
+
   let result;
   try {
     result = await pool.query(

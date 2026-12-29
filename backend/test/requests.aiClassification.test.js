@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const util = require('node:util');
 const request = require('supertest');
 
 // ../server must be required first: it loads dotenv (DATABASE_URL, etc.)
@@ -48,6 +49,14 @@ function fakeGeminiRejecting(message) {
     throw new Error(message);
   };
 }
+
+// Every missing suggestion is logged. Collected here so tests can check what is
+// written, and so it does not clutter the test output.
+let logged;
+test.beforeEach((t) => {
+  logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(util.format(...args)));
+});
 
 test.after(async () => {
   await pool.end();
@@ -184,13 +193,101 @@ test('suggestClassification - a request type name with no active match returns n
 // rejected callGeminiFn promise - handled by the same try/catch as any other
 // LLM failure. A fake that rejects immediately covers this without waiting
 // 5 real seconds or mocking AbortSignal/fetch.
-test('suggestClassification - callGeminiFn rejecting (timeout-equivalent) returns null, does not throw', async () => {
+test('suggestClassification - callGeminiFn rejecting (timeout-equivalent) returns null and logs the reason, does not throw', async () => {
   const result = await suggestClassification(
     { title: 'Test', description: 'Test' },
     { id: 'irrelevant-user-id' },
     fakeGeminiRejecting('The operation was aborted due to timeout')
   );
   assert.equal(result, null);
+  assert.match(logged.join('\n'), /aborted due to timeout/);
+});
+
+// The model's answer can repeat what the user wrote, so the log says what was
+// wrong with it but never quotes it.
+test('suggestClassification - an unusable LLM response is logged without its text', async () => {
+  const unusable = ['not json', '{"foo":"bar"}', '{"request_type_name":"Nonexistent Type","priority":"LOW"}'];
+
+  for (const text of unusable) {
+    // eslint-disable-next-line no-await-in-loop
+    await suggestClassification(
+      { title: 'Test', description: 'Test' },
+      { id: 'irrelevant-user-id' },
+      fakeGeminiResolving(text)
+    );
+  }
+
+  assert.equal(logged.length, unusable.length);
+  assert.doesNotMatch(logged.join('\n'), /not json|foo|Nonexistent/);
+});
+
+// The next two use the real geminiClient.js; only the network call is replaced.
+function mockGeminiResponse(t, status, body) {
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status }));
+}
+
+// Google repeats the API key in the message of some errors, this one included.
+test('suggestClassification - a Gemini API error is logged with its reason code but without the API key', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 403, JSON.stringify({
+    error: {
+      code: 403,
+      message: "Permission denied: Consumer 'api_key:secret-key' has been suspended.",
+      status: 'PERMISSION_DENIED',
+      details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'CONSUMER_SUSPENDED' }],
+    },
+  }));
+
+  const result = await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(result, null);
+  assert.match(logged.join('\n'), /403.*CONSUMER_SUSPENDED/);
+  assert.doesNotMatch(logged.join('\n'), /secret-key/);
+});
+
+test('suggestClassification - a Gemini API error without a reason code is logged with its status name', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 429, JSON.stringify({ error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }));
+
+  await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /429.*RESOURCE_EXHAUSTED/);
+});
+
+test('suggestClassification - a Gemini API error that is not JSON is logged with its status code', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 502, '<html>Bad Gateway</html>');
+
+  await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /502/);
+});
+
+// fetch refuses such a key before sending anything, and quotes it in the error.
+test('suggestClassification - a key that is not a valid header value is not written to the log', async (t) => {
+  setGeminiKey(t, 'secret\nkey');
+
+  const result = await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(result, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /TypeError/);
+  assert.doesNotMatch(logged[0], /secret/);
+});
+
+// The JSON parser quotes the text it cannot read, which can repeat the user's.
+test('suggestClassification - a successful response that is not JSON is logged without its text', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 200, 'gizli metin');
+
+  const result = await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(result, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /SyntaxError/);
+  assert.doesNotMatch(logged[0], /gizli/);
 });
 
 // AC9: prompt injection - user-supplied title/description are fenced inside
@@ -245,21 +342,23 @@ test('POST /api/requests/suggest-classification - no Authorization header return
   assert.equal(res.status, 401);
 });
 
-// Unset for the test's duration rather than asserting absence: a developer's
-// real key in .env must neither be printed by a failed assertion nor spend
-// real Gemini quota during the suite.
-function withoutGeminiKey(t) {
+// Replaced or unset for the test's duration rather than asserting absence: a
+// developer's real key in .env must neither be printed by a failed assertion
+// nor spend real Gemini quota during the suite.
+function setGeminiKey(t, key) {
   const saved = process.env.GEMINI_API_KEY;
-  delete process.env.GEMINI_API_KEY;
-  t.after(() => {
-    if (saved !== undefined) process.env.GEMINI_API_KEY = saved;
-  });
+  const apply = (value) => {
+    if (value === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = value;
+  };
+  apply(key);
+  t.after(() => apply(saved));
 }
 
 // AC8, real end-to-end: with no GEMINI_API_KEY the real geminiClient.js throws,
 // suggestClassification catches it, and the route still responds 200 with suggestion: null.
 test('POST /api/requests/suggest-classification - with no GEMINI_API_KEY configured, returns 200 with suggestion: null', async (t) => {
-  withoutGeminiKey(t);
+  setGeminiKey(t, undefined);
 
   const employee = await registerEmployee();
   t.after(() => deleteUser(employee.id));
@@ -278,7 +377,7 @@ test('POST /api/requests/suggest-classification - with no GEMINI_API_KEY configu
 // window. Uses its own throwaway employee so express-rate-limit's in-memory
 // store (keyed by req.user.id) doesn't interact with the other tests above.
 test('POST /api/requests/suggest-classification - a 6th request within 60s returns 429', async (t) => {
-  withoutGeminiKey(t);
+  setGeminiKey(t, undefined);
   const employee = await registerEmployee();
   t.after(() => deleteUser(employee.id));
 
