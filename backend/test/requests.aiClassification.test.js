@@ -222,14 +222,14 @@ test('suggestClassification - an unusable LLM response is logged without its tex
 });
 
 // The next two use the real geminiClient.js; only the network call is replaced.
-function mockGeminiHttpError(t, status, body) {
+function mockGeminiResponse(t, status, body) {
   t.mock.method(globalThis, 'fetch', async () => new Response(body, { status }));
 }
 
 // Google repeats the API key in the message of some errors, this one included.
 test('suggestClassification - a Gemini API error is logged with its reason code but without the API key', async (t) => {
   setGeminiKey(t, 'secret-key');
-  mockGeminiHttpError(t, 403, JSON.stringify({
+  mockGeminiResponse(t, 403, JSON.stringify({
     error: {
       code: 403,
       message: "Permission denied: Consumer 'api_key:secret-key' has been suspended.",
@@ -245,17 +245,49 @@ test('suggestClassification - a Gemini API error is logged with its reason code 
   assert.doesNotMatch(logged.join('\n'), /secret-key/);
 });
 
-test('suggestClassification - a Gemini API error without a reason code is logged with what is known', async (t) => {
+test('suggestClassification - a Gemini API error without a reason code is logged with its status name', async (t) => {
   setGeminiKey(t, 'secret-key');
-  mockGeminiHttpError(t, 429, JSON.stringify({ error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }));
+  mockGeminiResponse(t, 429, JSON.stringify({ error: { code: 429, message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }));
+
   await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
 
-  mockGeminiHttpError(t, 502, '<html>Bad Gateway</html>');
-  await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
-
-  assert.equal(logged.length, 2);
+  assert.equal(logged.length, 1);
   assert.match(logged[0], /429.*RESOURCE_EXHAUSTED/);
-  assert.match(logged[1], /502/);
+});
+
+test('suggestClassification - a Gemini API error that is not JSON is logged with its status code', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 502, '<html>Bad Gateway</html>');
+
+  await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /502/);
+});
+
+// fetch refuses such a key before sending anything, and quotes it in the error.
+test('suggestClassification - a key that is not a valid header value is not written to the log', async (t) => {
+  setGeminiKey(t, 'secret\nkey');
+
+  const result = await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(result, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /TypeError/);
+  assert.doesNotMatch(logged[0], /secret/);
+});
+
+// The JSON parser quotes the text it cannot read, which can repeat the user's.
+test('suggestClassification - a successful response that is not JSON is logged without its text', async (t) => {
+  setGeminiKey(t, 'secret-key');
+  mockGeminiResponse(t, 200, 'gizli metin');
+
+  const result = await suggestClassification({ title: 'Test', description: 'Test' }, { id: 'irrelevant-user-id' });
+
+  assert.equal(result, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /SyntaxError/);
+  assert.doesNotMatch(logged[0], /gizli/);
 });
 
 // AC9: prompt injection - user-supplied title/description are fenced inside
